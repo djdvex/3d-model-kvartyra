@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+<meta charset="utf-8">
+<title>3D namelio planuotojas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#14161b;--panel:#1b1e25;--line:#2b303a;--text:#e7e9ee;--mute:#9aa1b0;--acc:#4cc9f0;--field:#242832;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+#app{display:flex;height:100%}
+#panel{width:320px;flex:none;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:14px}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+#info{flex:1;min-width:180px;font-weight:600}
+#view{flex:1;min-height:0;position:relative}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+h1{font-size:18px;margin:0 0 12px}
+h2{font-size:14px;margin:16px 0 8px;color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.row label{flex:1;color:var(--mute)}
+input[type=number],input[type=text]{width:105px;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit}
+input[type=color]{width:44px;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--field);padding:2px;cursor:pointer}
+input[type=range]{flex:1}
+button{background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.danger{border-color:#7a3340;color:#ff9aa8}
+button.active{border-color:var(--acc);background:#213244}
+.sw{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.sw button{width:28px;height:28px;padding:0;border-radius:50%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid button{text-align:left}
+.grid small{display:block;color:var(--mute)}
+.rlist{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.rlist button{display:flex;justify-content:space-between;align-items:center;text-align:left;width:100%}
+.rlist small{color:var(--mute)}
+#sel{display:none;border-top:1px solid var(--line);margin-top:14px}
+.hint{font-size:12px;color:var(--mute);margin-top:10px}
+@media (max-width:760px){#app{flex-direction:column-reverse}#panel{width:100%;height:46%;border-right:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="panel">
+  <h1>3D namelio planuotojas</h1>
+  <h2>Kambariai (zonos)</h2>
+  <div class="rlist" id="rlist"></div>
+  <div class="row">
+    <button id="addRoom" style="flex:1">+ Pridėti zoną</button>
+    <button id="delRoom" class="danger">Šalinti</button>
+  </div>
+  <h2>Aktyvi zona</h2>
+  <div class="row"><label for="rn">Pavadinimas</label><input id="rn" type="text"></div>
+  <div class="row"><label for="rw">Plotis X (m)</label><input id="rw" type="number" min="1" max="15" step="0.1"></div>
+  <div class="row"><label for="rl">Ilgis Z (m)</label><input id="rl" type="number" min="1" max="15" step="0.1"></div>
+  <div class="row"><label for="rh">Aukštis (m)</label><input id="rh" type="number" min="2" max="5" step="0.1"></div>
+  <div class="row"><label for="rx">Pozicija X (m)</label><input id="rx" type="number" min="-20" max="20" step="0.25"></div>
+  <div class="row"><label for="rz">Pozicija Z (m)</label><input id="rz" type="number" min="-20" max="20" step="0.25"></div>
+  <div class="row"><label for="wc">Sienų spalva</label><input id="wc" type="color"></div>
+  <div class="sw" id="wsw"></div>
+  <div class="row"><label for="fc">Grindų spalva</label><input id="fc" type="color"></div>
+  <div class="sw" id="fsw"></div>
+  <div class="row"><label><input id="snap" type="checkbox" checked> Pritraukti prie tinklelio (0,25 m)</label></div>
+  <h2>Pridėti baldą / elementą</h2>
+  <div class="grid" id="cat"></div>
+  <div id="sel">
+    <h2>Pasirinktas objektas</h2>
+    <div id="sname" style="font-weight:600"></div>
+    <div id="spos" style="color:var(--mute);font-size:12px;margin-bottom:6px"></div>
+    <div class="row"><label for="sc">Spalva</label><input id="sc" type="color"></div>
+    <div class="sw" id="ssw"></div>
+    <div class="row"><label for="sr">Pasukimas <span id="srv"></span></label><input id="sr" type="range" min="0" max="360" step="1"></div>
+    <div class="row"><button id="rm">-90°</button><button id="rp">+90°</button></div>
+    <div class="row"><button id="dup">Dubliuoti</button><button id="del" class="danger">Pašalinti</button></div>
+  </div>
+  <div class="hint">Sparčiai: <b>R</b> – pasukti 90°, <b>Del</b> – ištrinti, <b>C</b> – centruoti kamerą.</div>
+</aside>
+<section id="main">
+  <div id="bar">
+    <div id="info"></div>
+    <button id="center">Pradinė padėtis</button>
+    <button id="exp">Eksportuoti JSON</button>
+    <button id="imp">Importuoti JSON</button>
+    <input id="impf" type="file" accept="application/json" style="display:none">
+    <button id="reset">Atkurti namelio planą</button>
+    <button id="png">PNG</button>
+    <button id="clear">Išvalyti baldus</button>
+  </div>
+  <div id="view"></div>
+</section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id), KEY="namelio_planuotojas_v4";
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const f1=n=>n.toFixed(1).replace(".",","), f2=n=>n.toFixed(2).replace(".",",");
+
+/* ===== Katalogas ===== */
+const DEF={
+ sofa:{n:"Sofa",w:1.8,d:.85,c:"#6b7a8f"},
+ bed:{n:"Lova",w:1.6,d:2.0,c:"#7d93b2"},
+ wardrobe:{n:"Spinta",w:2.0,d:.6,c:"#d8d2c4"},
+ table:{n:"Valgomasis stalas",w:1.5,d:.9,c:"#b08968"},
+ chair:{n:"Kėdė",w:.45,d:.45,c:"#8d6e53"},
+ kitchen:{n:"Virtuvės spint.",w:2.4,d:.6,c:"#5d6c7d"},
+ stove:{n:"Pečius (krosnis)",w:.8,d:.8,c:"#b85c42"},
+ bath:{n:"Vonia + dušas",w:1.7,d:.78,c:"#f7f8fa"},
+ washer:{n:"Skalbyklė",w:.6,d:.6,c:"#f3f5f8"},
+ mirror:{n:"Veidrodis su LED",w:.75,d:.12,c:"#dce8f2"},
+ sink:{n:"Praustuvas",w:.65,d:.48,c:"#f6f8fa"},
+ wc:{n:"WC (tualetas)",w:.42,d:.65,c:"#f4f6f8"},
+ wall:{n:"Pertvara / siena",w:2.0,d:.16,c:"#e2dbcf"},
+ window:{n:"Langas",w:1.2,d:.18,c:"#8fd3f4"},
+ door:{n:"Durys",w:.9,d:.18,c:"#8d6346"},
+ rug:{n:"Kilimas",w:2.0,d:1.4,c:"#c9b8a0"},
+ plant:{n:"Augalas",w:.5,d:.5,c:"#3f8f55"},
+ lamp:{n:"Šviestuvas",w:.4,d:.4,c:"#ffe2a8"}
+};
+const WALLS=["#f7f3eb","#d9dce1","#efe6cf","#e3d3b3","#5a6f82","#3a3f4b"];
+const FLOORS=["#9c8373","#c9a27a","#6b4a35","#8b8d91","#ecebe8","#76893a"];
+const ICOL=["#6b7a8f","#b08968","#7b5a3c","#4f7a5a","#c26a5a","#f7f8fa","#b85c42","#8fd3f4","#2f3340"];
+
+/* Užfiksuotas pradinis planas iš namelio-planas.json */
+const SAMPLE=()=>({
+  "snap": true,
+  "rooms": [
+    {
+      "id": 1,
+      "name": "Vonia / WC",
+      "w": 3,
+      "l": 2.6,
+      "h": 2.6,
+      "x": -3.5,
+      "z": -1.4,
+      "wall": "#f7f3eb",
+      "floor": "#9c8373"
+    },
+    {
+      "id": 2,
+      "name": "Prieškambaris",
+      "w": 3,
+      "l": 2.8,
+      "h": 2.6,
+      "x": -3.5,
+      "z": 1.3,
+      "wall": "#d9dce1",
+      "floor": "#8b8d91"
+    },
+    {
+      "id": 3,
+      "name": "Virtuvė ir valgomasis",
+      "w": 3.5,
+      "l": 5.4,
+      "h": 2.6,
+      "x": -0.25,
+      "z": 0,
+      "wall": "#d9e2ea",
+      "floor": "#76893a"
+    },
+    {
+      "id": 4,
+      "name": "Miegamasis ir svetainė",
+      "w": 3.5,
+      "l": 5.4,
+      "h": 2.6,
+      "x": 3.25,
+      "z": 0,
+      "wall": "#efe6cf",
+      "floor": "#c9a27a"
+    }
+  ],
+  "items": [
+    { "type": "bath", "x": -3.5, "z": -2.25, "rot": 0, "color": "#f7f8fa" },
+    { "type": "wc", "x": -2.35, "z": -1.75, "rot": 270, "color": "#f4f6f8" },
+    { "type": "sink", "x": -2.35, "z": -1.05, "rot": 270, "color": "#f6f8fa" },
+    { "type": "washer", "x": -2.35, "z": -0.42, "rot": 270, "color": "#f3f5f8" },
+    { "type": "mirror", "x": -2.08, "z": -1.05, "rot": 270, "color": "#dce8f2" },
+    { "type": "door", "x": -3.5, "z": 2.68, "rot": 0, "color": "#8d6346" },
+    { "type": "door", "x": -3.5, "z": -0.08, "rot": 0, "color": "#8d6346" },
+    { "type": "door", "x": -2, "z": 1.35, "rot": 90, "color": "#8d6346" },
+    { "type": "door", "x": 1.5, "z": -1.15, "rot": 90, "color": "#8d6346" },
+    { "type": "window", "x": -4.98, "z": -1.8, "rot": 90, "color": "#8fd3f4" },
+    { "type": "window", "x": -4.98, "z": 1.6, "rot": 90, "color": "#8fd3f4" },
+    { "type": "window", "x": 1.4, "z": 2.68, "rot": 0, "color": "#8fd3f4" },
+    { "type": "window", "x": 3.8, "z": 2.68, "rot": 0, "color": "#8fd3f4" },
+    { "type": "kitchen", "x": -1.55, "z": -1.4, "rot": 90, "color": "#5d6c7d" },
+    { "type": "table", "x": 0.15, "z": -1.65, "rot": 0, "color": "#b08968" },
+    { "type": "chair", "x": -0.25, "z": -1.05, "rot": 180, "color": "#8d6e53" },
+    { "type": "chair", "x": 0.55, "z": -1.05, "rot": 180, "color": "#8d6e53" },
+    { "type": "rug", "x": -0.1, "z": 1.25, "rot": 0, "color": "#7b5a3c" },
+    { "type": "wall", "x": 1.5, "z": 1.2, "rot": 90, "color": "#e2dbcf" },
+    { "type": "stove", "x": 1.25, "z": 1.6, "rot": 0, "color": "#b85c42" },
+    { "type": "wardrobe", "x": 3.25, "z": -2.35, "rot": 0, "color": "#d8d2c4" },
+    { "type": "bed", "x": 2.5, "z": 1.45, "rot": 0, "color": "#7d93b2" },
+    { "type": "sofa", "x": 4.45, "z": 1.45, "rot": 90, "color": "#6b7a8f" },
+    { "type": "plant", "x": 4.65, "z": -2.25, "rot": 0, "color": "#3f8f55" }
+  ]
+});
+
+/* ===== Būsena ===== */
+let rooms=[],items=[],snap=true,uid=1,rid=1,selRoomId=null,selId=null;
+function loadState(s){
+ snap=s.snap!==false;
+ rooms=(s.rooms||[]).map(r=>({
+  id:r.id||rid++, name:r.name||"Zona",
+  w:clamp(+r.w||4,1,15), l:clamp(+r.l||4,1,15), h:clamp(+r.h||2.6,2,5),
+  x:+r.x||0, z:+r.z||0, wall:r.wall||"#efe6cf", floor:r.floor||"#c9a27a"
+ }));
+ if(!rooms.length)rooms=[{id:rid++,name:"Zona 1",w:4,l:5,h:2.6,x:0,z:0,wall:"#efe6cf",floor:"#c9a27a"}];
+ rid=Math.max(rid,...rooms.map(r=>r.id+1));
+ selRoomId=rooms[0].id;
+ items=(s.items||[]).filter(i=>DEF[i.type]).map(i=>({id:uid++,type:i.type,x:+i.x||0,z:+i.z||0,rot:+i.rot||0,color:i.color||DEF[i.type].c}));
+}
+function serialize(){return{snap,rooms:rooms.map(r=>({...r})),items:items.map(({type,x,z,rot,color})=>({type,x,z,rot,color}))}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(serialize()))}catch(e){}}
+function init(){let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}loadState(s&&s.rooms&&s.items?s:SAMPLE());}
+function roomOf(id){return rooms.find(r=>r.id===id)}
+
+/* ===== Three.js scena ===== */
+const view=$("view");
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+view.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x15171c);
+const camera=new THREE.PerspectiveCamera(45,1,.1,150);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.maxPolarAngle=Math.PI/2-.04;
+controls.minDistance=2; controls.maxDistance=50;
+function centerCam(){camera.position.set(0,11,10);controls.target.set(0,0,0);controls.update()}
+centerCam();
+scene.add(new THREE.HemisphereLight(0xffffff,0x555566,.78));
+const sun=new THREE.DirectionalLight(0xffffff,.8); sun.position.set(8,14,9); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-.0005;
+Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,near:1,far:40});
+scene.add(sun);
+function resize(){const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(view); addEventListener("resize",resize);
+
+/* ===== Kambariai ===== */
+const roomsG=new THREE.Group(); scene.add(roomsG);
+const gridMat=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.14});
+function buildRooms(){
+ while(roomsG.children.length){
+  const g=roomsG.children.pop();
+  g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material!==gridMat)o.material.dispose()});
+ }
+ rooms.forEach(r=>{
+  const g=new THREE.Group(); g.position.set(r.x,0,r.z);
+  const fMat=new THREE.MeshStandardMaterial({color:r.floor,roughness:.45});
+  const wMat=new THREE.MeshStandardMaterial({color:r.wall,roughness:.75});
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(r.w,r.l),fMat);
+  fl.rotation.x=-Math.PI/2; fl.receiveShadow=true; g.add(fl);
+  if(r.id===selRoomId){
+   const bdr=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(r.w+.04,.04,r.l+.04)),new THREE.LineBasicMaterial({color:0x4cc9f0}));
+   bdr.position.y=.02; g.add(bdr);
+  }
+  const pts=[];
+  for(let x=-r.w/2;x<=r.w/2+1e-6;x+=.5)pts.push(x,.004,-r.l/2,x,.004,r.l/2);
+  for(let z=-r.l/2;z<=r.l/2+1e-6;z+=.5)pts.push(-r.w/2,.004,z,r.w/2,.004,z);
+  const gg=new THREE.BufferGeometry(); gg.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));
+  g.add(new THREE.LineSegments(gg,gridMat));
+  [[r.w,0,-r.l/2,0],[r.w,0,r.l/2,Math.PI],[r.l,-r.w/2,0,Math.PI/2],[r.l,r.w/2,0,-Math.PI/2]].forEach(([len,px,pz,ry])=>{
+   const wm=new THREE.Mesh(new THREE.PlaneGeometry(len,r.h),wMat);
+   wm.receiveShadow=true; wm.rotation.y=ry; wm.position.set(px,r.h/2,pz); g.add(wm);
+  });
+  roomsG.add(g);
+ });
+}
+
+/* ===== Objektų modeliai ===== */
+const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8},o||{}));
+function bx(g,w,h,d,x,y,z,m,sh){const s=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);s.position.set(x,y,z);s.castShadow=sh!==false;s.receiveShadow=true;g.add(s);return s}
+function cy(g,rt,rb,h,x,y,z,m){const s=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,20),m);s.position.set(x,y,z);s.castShadow=true;s.receiveShadow=true;g.add(s)}
+function sp(g,r,x,y,z,m){const s=new THREE.Mesh(new THREE.SphereGeometry(r,14,12),m);s.position.set(x,y,z);s.castShadow=true;g.add(s)}
+function build(type,color){
+ const D=DEF[type],g=new THREE.Group(),m=M(color,{roughness:.35});
+ g.userData={type,name:D.n,w:D.w,d:D.d,mat:m};
+ const dark=M("#2b2b30"),wood=M("#6d4c35"),water=M("#74c7ec",{roughness:.12,metalness:.1}),brass=M("#c9a25d",{metalness:.75,roughness:.3});
+ if(type==="sofa"){
+  bx(g,1.8,.28,.85,0,.22,0,m); bx(g,.72,.14,.65,-.36,.43,.06,m); bx(g,.72,.14,.65,.36,.43,.06,m);
+  bx(g,1.8,.42,.18,0,.58,-.33,m); bx(g,.18,.32,.85,-.81,.52,0,m); bx(g,.18,.32,.85,.81,.52,0,m);
+ }else if(type==="table"){
+  bx(g,1.5,.05,.9,0,.725,0,m); [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(k=>bx(g,.06,.7,.06,k[0]*.69,.35,k[1]*.39,m));
+ }else if(type==="chair"){
+  bx(g,.45,.05,.45,0,.45,0,m); bx(g,.45,.48,.05,0,.7,-.2,m);
+  [[-1,-1],[-1,1],[1,-1],[1,1]].forEach(k=>bx(g,.04,.45,.04,k[0]*.19,.225,k[1]*.19,m));
+ }else if(type==="rug"){
+  bx(g,2,.02,1.4,0,.01,0,m,false);
+  bx(g,1.8,.026,1.2,0,.012,0,M("#d8c29f",{transparent:true,opacity:.22}),false);
+ }else if(type==="bed"){
+  bx(g,1.6,.24,2,0,.18,0,wood); bx(g,1.5,.2,1.9,0,.4,.02,M("#f1eee8")); bx(g,1.6,.85,.08,0,.58,-.96,wood);
+  bx(g,.58,.12,.35,-.36,.56,-.7,M("#f4f1ea")); bx(g,.58,.12,.35,.36,.56,-.7,M("#f4f1ea")); bx(g,1.52,.08,1.3,0,.53,.28,m);
+ }else if(type==="wardrobe"){
+  bx(g,2.0,2,.6,0,1,0,m); bx(g,.96,1.9,.02,-.49,1,.31,m); bx(g,.96,1.9,.02,.49,1,.31,m);
+  bx(g,.02,.22,.03,-.05,1,.33,dark); bx(g,.02,.22,.03,.05,1,.33,dark);
+ }else if(type==="stove"){
+  bx(g,.8,1.5,.8,0,.75,0,m); bx(g,.38,.9,.38,0,1.95,0,M("#9e9a95"));
+  bx(g,.32,.28,.04,0,.5,.42,dark); bx(g,.24,.16,.04,0,.18,.42,dark);
+ }else if(type==="bath"){
+  bx(g,1.7,.56,.78,0,.28,0,m);
+  bx(g,1.52,.08,.6,0,.53,0,water);
+  bx(g,.03,1.15,.03,.55,1.12,-.36,brass);
+  cy(g,.06,.06,.03,.55,1.68,-.3,brass);
+  bx(g,.16,.07,.06,.55,.88,-.34,brass);
+ }else if(type==="washer"){
+  bx(g,.6,.82,.6,0,.41,0,m);
+  cy(g,.22,.22,.06,0,.44,.29,dark);
+  cy(g,.18,.18,.04,0,.44,.32,M("#cfd8e3",{metalness:.3,roughness:.2}));
+  bx(g,.54,.08,.03,0,.76,.3,M("#e5e9ef"));
+ }else if(type==="mirror"){
+  bx(g,.75,.95,.05,0,1.52,0,M("#eef4f8",{metalness:.45,roughness:.12}));
+  bx(g,.04,.88,.07,-.33,1.52,.01,M("#fff3c4",{emissive:"#ffe8a3",emissiveIntensity:.8}));
+  bx(g,.04,.88,.07,.33,1.52,.01,M("#fff3c4",{emissive:"#ffe8a3",emissiveIntensity:.8}));
+  bx(g,.52,.05,.09,0,2.03,.02,M("#fff3c4",{emissive:"#ffe8a3",emissiveIntensity:.8}));
+ }else if(type==="sink"){
+  bx(g,.65,.46,.48,0,.23,0,M("#f5f7fa",{roughness:.45}));
+  bx(g,.68,.06,.51,0,.48,0,m);
+  bx(g,.46,.04,.32,0,.5,0,water);
+  bx(g,.03,.22,.03,0,.62,-.18,brass);
+ }else if(type==="wc"){
+  bx(g,.38,.42,.2,0,.62,-.22,m); cy(g,.19,.15,.4,0,.2,.05,m);
+  bx(g,.4,.05,.46,0,.42,.08,M("#eef2f6"));
+ }else if(type==="wall"){
+  bx(g,2.0,2.4,.16,0,1.2,0,m);
+ }else if(type==="window"){
+  const glass=M(color,{transparent:true,opacity:.6,roughness:.15});
+  bx(g,1.2,1.1,.08,0,1.35,0,glass,false);
+  bx(g,1.28,.08,.16,0,.8,0,M("#e8e4dc")); bx(g,1.28,.08,.16,0,1.9,0,M("#e8e4dc"));
+  bx(g,.08,1.1,.16,-.6,1.35,0,M("#e8e4dc")); bx(g,.08,1.1,.16,.6,1.35,0,M("#e8e4dc"));
+ }else if(type==="door"){
+  bx(g,.9,2.05,.08,0,1.025,0,m);
+  bx(g,.05,.05,.12,.32,1.0,0,M("#d4af37"));
+ }else if(type==="kitchen"){
+  bx(g,2.4,.85,.6,0,.425,0,m); bx(g,2.44,.04,.64,0,.87,0,M("#e8e4dc"));
+  bx(g,.5,.02,.38,-.6,.895,0,dark); bx(g,.4,.02,.4,.6,.895,0,M("#aeb5bd"));
+ }else if(type==="plant"){
+  cy(g,.18,.13,.35,0,.175,0,M("#b5654a")); cy(g,.17,.17,.02,0,.35,0,M("#3a2a20")); cy(g,.02,.02,.5,0,.6,0,M("#5a4630"));
+  [[0,.95,0,.25],[.15,.8,.1,.18],[-.15,.85,-.08,.2],[.05,1.1,-.1,.17],[-.1,.7,.12,.15]].forEach(s=>sp(g,s[3],s[0],s[1],s[2],m));
+ }else if(type==="lamp"){
+  m.emissive=new THREE.Color(color).multiplyScalar(.5);
+  cy(g,.18,.18,.03,0,.015,0,dark); cy(g,.015,.015,1.5,0,.78,0,dark); cy(g,.12,.2,.3,0,1.6,0,m);
+  const pl=new THREE.PointLight(color,.7,5); pl.position.set(0,1.5,0); g.add(pl); g.userData.light=pl;
+ }
+ return g;
+}
+function tint(g,c){const u=g.userData;u.mat.color.set(c);if(u.type==="lamp"){u.mat.emissive.set(c).multiplyScalar(.5);u.light.color.set(c)}}
+
+/* ===== Objektai scenoje ===== */
+const furn=new THREE.Group(); scene.add(furn);
+const objs={};
+function place(it){const g=objs[it.id];g.position.set(it.x,0,it.z);g.rotation.y=it.rot*Math.PI/180}
+function mount(it){const g=build(it.type,it.color);g.userData.item=it;objs[it.id]=g;furn.add(g);place(it)}
+function mountAll(){Object.keys(objs).forEach(k=>{furn.remove(objs[k]);delete objs[k]});items.forEach(mount)}
+function itemOf(id){return items.find(i=>i.id===id)}
+
+/* ===== Pasirinkimas ===== */
+let selHelper=null;
+function select(id){
+ if(selHelper){selHelper.parent&&selHelper.parent.remove(selHelper);selHelper=null}
+ selId=id; const it=itemOf(id);
+ if(!it){$("sel").style.display="none";return}
+ const D=DEF[it.type],g=new THREE.Group();
+ const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(D.w+.1,.02,D.d+.1)),new THREE.LineBasicMaterial({color:0x4cc9f0}));
+ const p=new THREE.Mesh(new THREE.PlaneGeometry(D.w+.1,D.d+.1),new THREE.MeshBasicMaterial({color:0x4cc9f0,transparent:true,opacity:.2,depthWrite:false}));
+ p.rotation.x=-Math.PI/2; g.add(e,p); g.position.y=.035; g.traverse(o=>{o.raycast=()=>{}});
+ objs[id].add(g); selHelper=g; $("sel").style.display="block"; syncSel();
+}
+function syncSel(){
+ const it=itemOf(selId); if(!it)return;
+ $("sname").textContent=DEF[it.type].n;
+ $("spos").textContent="X: "+f2(it.x)+" m · Z: "+f2(it.z)+" m · "+Math.round(DEF[it.type].w*100)+" × "+Math.round(DEF[it.type].d*100)+" cm";
+ $("sc").value=it.color; $("sr").value=it.rot; $("srv").textContent=Math.round(it.rot)+"°";
+}
+function rotate(it,deg){it.rot=((deg%360)+360)%360;place(it);syncSel();save()}
+
+/* ===== Pelė ===== */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),pt=new THREE.Vector3();
+let drag=null;
+function setRay(e){const r=renderer.domElement.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera)}
+function pick(){
+ const hits=ray.intersectObjects(furn.children,true);let first=null;
+ for(const h of hits){let o=h.object;while(o&&!o.userData.item)o=o.parent;if(!o)continue;
+  if(o.userData.type!=="rug")return o.userData.item; if(!first)first=o.userData.item}
+ return first;
+}
+const cv=renderer.domElement;
+cv.addEventListener("pointerdown",e=>{
+ if(e.button!==0)return; setRay(e); const it=pick();
+ if(!it){select(null);return}
+ select(it.id); if(!ray.ray.intersectPlane(plane,pt))return;
+ drag={it,ox:it.x-pt.x,oz:it.z-pt.z}; controls.enabled=false; cv.style.cursor="grabbing"; cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener("pointermove",e=>{
+ setRay(e);
+ if(!drag){cv.style.cursor=pick()?"grab":"default";return}
+ if(!ray.ray.intersectPlane(plane,pt))return;
+ const it=drag.it; let x=pt.x+drag.ox,z=pt.z+drag.oz;
+ if(snap){x=Math.round(x/.25)*.25;z=Math.round(z/.25)*.25}
+ it.x=clamp(x,-20,20);it.z=clamp(z,-20,20);place(it);syncSel();
+});
+function endDrag(){if(drag){drag=null;controls.enabled=true;cv.style.cursor="grab";save()}}
+cv.addEventListener("pointerup",endDrag); cv.addEventListener("pointercancel",endDrag);
+
+/* ===== UI ===== */
+function swatches(box,list,fn){box.innerHTML="";list.forEach(c=>{const b=document.createElement("button");b.style.background=c;b.title=c;b.onclick=()=>fn(c);box.appendChild(b)})}
+function totalArea(){return rooms.reduce((a,r)=>a+r.w*r.l,0)}
+function info(){$("info").textContent="Zonų: "+rooms.length+" · bendras plotas: "+f1(totalArea())+" m² · objektų: "+items.length}
+function renderRoomList(){
+ const box=$("rlist"); box.innerHTML="";
+ rooms.forEach(r=>{
+  const b=document.createElement("button");
+  if(r.id===selRoomId)b.className="active";
+  b.innerHTML="<span>"+r.name+"</span><small>"+f1(r.w)+"×"+f1(r.l)+" m ("+f1(r.w*r.l)+" m²)</small>";
+  b.onclick=()=>{selRoomId=r.id;syncRoomUI();buildRooms();renderRoomList()};
+  box.appendChild(b);
+ });
+}
+function syncRoomUI(){
+ const r=roomOf(selRoomId)||rooms[0]; if(!r)return;
+ $("rn").value=r.name;$("rw").value=r.w;$("rl").value=r.l;$("rh").value=r.h;
+ $("rx").value=r.x;$("rz").value=r.z;$("wc").value=r.wall;$("fc").value=r.floor;$("snap").checked=snap;
+}
+function updateRoom(fn){const r=roomOf(selRoomId);if(!r)return;fn(r);buildRooms();renderRoomList();info();save()}
+$("rn").addEventListener("input",e=>updateRoom(r=>{r.name=e.target.value||"Zona"}));
+[["rw","w",1,15],["rl","l",1,15],["rh","h",2,5],["rx","x",-20,20],["rz","z",-20,20]].forEach(([id,k,mn,mx])=>{
+ const el=$(id);
+ el.addEventListener("input",()=>{const v=parseFloat(el.value);if(!isNaN(v)&&v>=mn&&v<=mx)updateRoom(r=>{r[k]=v})});
+});
+$("wc").addEventListener("input",e=>updateRoom(r=>{r.wall=e.target.value}));
+$("fc").addEventListener("input",e=>updateRoom(r=>{r.floor=e.target.value}));
+swatches($("wsw"),WALLS,c=>{$("wc").value=c;updateRoom(r=>{r.wall=c})});
+swatches($("fsw"),FLOORS,c=>{$("fc").value=c;updateRoom(r=>{r.floor=c})});
+$("snap").addEventListener("change",e=>{snap=e.target.checked;save()});
+$("addRoom").onclick=()=>{
+ const r={id:rid++,name:"Zona "+(rooms.length+1),w:3.5,l:3.5,h:2.6,x:0,z:rooms.length*1.5,wall:"#efe6cf",floor:"#c9a27a"};
+ rooms.push(r); selRoomId=r.id; syncRoomUI(); renderRoomList(); buildRooms(); info(); save();
+};
+$("delRoom").onclick=()=>{
+ if(rooms.length<=1)return;
+ rooms=rooms.filter(r=>r.id!==selRoomId); selRoomId=rooms[0].id;
+ syncRoomUI(); renderRoomList(); buildRooms(); info(); save();
+};
+Object.keys(DEF).forEach(t=>{const b=document.createElement("button");const D=DEF[t];
+ b.innerHTML=D.n+"<small>"+Math.round(D.w*100)+" × "+Math.round(D.d*100)+" cm</small>";
+ b.onclick=()=>{const r=roomOf(selRoomId)||rooms[0];const it={id:uid++,type:t,x:r.x,z:r.z,rot:0,color:D.c};items.push(it);mount(it);select(it.id);info();save()};
+ $("cat").appendChild(b)});
+function setItemColor(c){const it=itemOf(selId);if(!it)return;it.color=c;tint(objs[it.id],c);$("sc").value=c;save()}
+$("sc").addEventListener("input",e=>setItemColor(e.target.value)); swatches($("ssw"),ICOL,setItemColor);
+$("sr").addEventListener("input",e=>{const it=itemOf(selId);if(it)rotate(it,+e.target.value)});
+$("rm").onclick=()=>{const it=itemOf(selId);if(it)rotate(it,it.rot-90)};
+$("rp").onclick=()=>{const it=itemOf(selId);if(it)rotate(it,it.rot+90)};
+function removeSel(){const it=itemOf(selId);if(!it)return;furn.remove(objs[it.id]);delete objs[it.id];items=items.filter(i=>i!==it);select(null);info();save()}
+$("del").onclick=removeSel;
+$("dup").onclick=()=>{const o=itemOf(selId);if(!o)return;const it={id:uid++,type:o.type,x:o.x+.3,z:o.z+.3,rot:o.rot,color:o.color};items.push(it);mount(it);select(it.id);info();save()};
+function fullReload(s){select(null);loadState(s);syncRoomUI();renderRoomList();buildRooms();mountAll();info();save()}
+$("center").onclick=centerCam;
+$("reset").onclick=()=>fullReload(SAMPLE());
+let clr=0;
+$("clear").onclick=function(){
+ if(!clr){this.textContent="Tikrai išvalyti?";clr=setTimeout(()=>{clr=0;this.textContent="Išvalyti baldus"},3000);return}
+ clearTimeout(clr);clr=0;this.textContent="Išvalyti baldus";fullReload({snap,rooms,items:[]});
+};
+$("png").onclick=()=>{renderer.render(scene,camera);const a=document.createElement("a");a.href=renderer.domElement.toDataURL("image/png");a.download="namelio-planas.png";document.body.appendChild(a);a.click();a.remove()};
+$("exp").onclick=()=>{const b=new Blob([JSON.stringify(serialize(),null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="namelio-planas.json";document.body.appendChild(a);a.click();a.remove()};
+$("imp").onclick=()=>$("impf").click();
+$("impf").addEventListener("change",e=>{
+ const f=e.target.files[0];if(!f)return;const rd=new FileReader();
+ rd.onload=()=>{try{const s=JSON.parse(rd.result);if(s&&s.rooms&&s.items)fullReload(s)}catch(err){alert("Nepavyko nuskaityti JSON failo.")}};
+ rd.readAsText(f);e.target.value="";
+});
+addEventListener("keydown",e=>{
+ const t=e.target;if(t.tagName==="INPUT"&&(t.type==="number"||t.type==="text"))return;
+ if(e.key==="Delete"||e.key==="Backspace"){if(selId){e.preventDefault();removeSel()}}
+ else if(e.key==="r"||e.key==="R"){const it=itemOf(selId);if(it)rotate(it,it.rot+90)}
+ else if(e.key==="c"||e.key==="C"){centerCam()}
+});
+
+/* ===== Paleidimas ===== */
+init(); syncRoomUI(); renderRoomList(); buildRooms(); mountAll(); info(); resize();
+(function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera)})();
+})();
+</script>
+</body>
+</html>
